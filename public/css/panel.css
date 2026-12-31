@@ -45,6 +45,9 @@ a { color: var(--blue); }
 .answer { overflow-wrap: anywhere; margin: 12px 0; }
 .answer h4 { margin: 14px 0 4px; }
 .answer pre { white-space: pre-wrap; }
+.scroll { overflow-x: auto; margin: 12px 0; }
+.answer table { border-collapse: collapse; overflow-wrap: normal; }
+.answer th, .answer td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
 .secret { width: 100%; margin-top: 4px; -webkit-text-security: disc; }
 .copied { position: fixed; top: 0; left: -999px; width: 10px; }
 code { overflow-wrap: anywhere; }

@@ -39,6 +39,25 @@ function inline(text) {
   return out.filter((part) => part !== '');
 }
 
+/** The cells of a table row; "\\|" is a bar inside a cell. */
+export const cells = (row) =>
+  row
+    .trim()
+    .slice(1, -1)
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replaceAll('\\|', '|'));
+
+/** A table, or null when the lines are not one: the second line must be the ruler. */
+function table([head, ruler, ...rows]) {
+  if (!ruler || !cells(ruler).every((cell) => /^:?-+:?$/.test(cell))) return null;
+  const line = (row, tag) => el('tr', {}, cells(row).map((cell) => el(tag, {}, inline(cell))));
+  return el(
+    'div',
+    { className: 'scroll' },
+    el('table', {}, el('thead', {}, line(head, 'th')), el('tbody', {}, rows.map((row) => line(row, 'td'))))
+  );
+}
+
 /** The agent writes Markdown. This shows the parts it uses most; the rest stays readable text. */
 export function markdown(source) {
   const root = el('div', { className: 'answer' });
@@ -61,7 +80,7 @@ export function markdown(source) {
     if (/^\s*\|.*\|\s*$/.test(line)) {
       const block = [line];
       while (/^\s*\|.*\|\s*$/.test(lines[i + 1] ?? '')) block.push(lines[++i]);
-      root.append(el('pre', {}, block.join('\n')));
+      root.append(table(block) ?? el('pre', {}, block.join('\n')));
       close();
       continue;
     }
