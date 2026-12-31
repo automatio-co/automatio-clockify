@@ -1,6 +1,6 @@
 /**
  * What this browser keeps for one Clockify user in one workspace: their
- * Automatio key and the last task. Two people who share a browser do not share it.
+ * Automatio key, the last task and, while Clockify renews the page, the form. Two people who share a browser do not share it.
  */
 export function makeStore({ workspaceId, user }, storage = window.localStorage) {
   const at = (name) => `automatio:${workspaceId}:${user}:${name}`;
@@ -26,5 +26,7 @@ export function makeStore({ workspaceId, user }, storage = window.localStorage) 
     setKey: (key) => write('key', key),
     task: () => read('task'),
     setTask: (task) => write('task', task),
+    form: () => read('form'),
+    setForm: (form) => write('form', form),
   };
 }

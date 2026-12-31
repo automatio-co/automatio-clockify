@@ -27,12 +27,17 @@ let key;
 /** Counts screens, so the loop of an older one ends by itself. */
 let screen = 0;
 
-/** The person's entries; a token that ran out is renewed once. */
-async function entriesOf(from, to) {
+/**
+ * The person's entries; a token that ran out is renewed once. Clockify renews it
+ * by loading this frame again, so the form is kept first and start() restores it.
+ */
+async function entriesOf(from, to, form) {
   const ask = () => timeEntries({ ...clockify, from: startOf(from), to: endOf(to) });
   let found = clockify.claims.exp * 1000 > Date.now() + 5000 ? await ask() : null;
   if (!found) {
+    store.setForm(form);
     const token = await askForToken();
+    store.setForm(null);
     clockify = { token, claims: await readToken(token) };
     found = await ask();
   }
@@ -119,11 +124,11 @@ function showConnect(reason) {
   );
 }
 
-function showForm({ asked = '', withTime = false } = {}) {
+function showForm({ asked = '', withTime = false, from: first, to: last, project: chosen = '' } = {}) {
   screen++;
   const words = el('textarea', { id: 'words', rows: 5, required: true, value: asked, maxLength: 8000 });
   const include = el('input', { type: 'checkbox', id: 'include', checked: withTime });
-  const range = period('week');
+  const range = first && last ? { from: first, to: last } : period('week');
   const from = el('input', { type: 'date', id: 'from', value: range.from });
   const to = el('input', { type: 'date', id: 'to', value: range.to });
   const project = el('select', { id: 'project' }, el('option', { value: '' }, 'All projects'));
@@ -157,10 +162,17 @@ function showForm({ asked = '', withTime = false } = {}) {
     }
     found.textContent = 'Reading your time entries.';
     try {
-      const got = await entriesOf(from.value, to.value);
+      const got = await entriesOf(from.value, to.value, {
+        asked: words.value,
+        withTime: include.checked,
+        from: from.value,
+        to: to.value,
+        project: project.value || chosen,
+      });
       if (mine !== loading) return;
       entries = got;
-      const before = project.value;
+      const before = project.value || chosen;
+      chosen = '';
       project.replaceChildren(
         el('option', { value: '' }, 'All projects'),
         ...projectsOf(entries).map((name) => el('option', { value: name }, name))
@@ -321,9 +333,11 @@ async function follow(task) {
 
 function start() {
   const task = store.task();
+  const form = store.form();
+  store.setForm(null);
   if (!key) showConnect();
   else if (task) follow(task);
-  else showForm();
+  else showForm(form ?? {});
 }
 
 try {
