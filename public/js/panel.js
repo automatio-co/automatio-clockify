@@ -27,21 +27,26 @@ let key;
 /** Counts screens, so the loop of an older one ends by itself. */
 let screen = 0;
 
+/** Whether Clockify has just renewed this page: it is not asked again before an answer came. */
+let renewed = false;
+
 /**
  * The person's entries; a token that ran out is renewed once. Clockify renews it
- * by loading this frame again, so the form is kept first and start() restores it.
+ * by loading this frame again, before or after it hands over the token, so the
+ * form is kept for a few seconds and start() restores it.
  */
 async function entriesOf(from, to, form) {
   const ask = () => timeEntries({ ...clockify, from: startOf(from), to: endOf(to) });
-  let found = clockify.claims.exp * 1000 > Date.now() + 5000 ? await ask() : null;
-  if (!found) {
+  let found = await ask();
+  if (!found && !renewed) {
     store.setForm(form);
+    setTimeout(() => store.setForm(null), 10_000);
     const token = await askForToken();
-    store.setForm(null);
     clockify = { token, claims: await readToken(token) };
     found = await ask();
   }
   if (!found) throw new ClockifyProblem('Clockify did not accept this page any more. Reload the page.');
+  renewed = false;
   return found;
 }
 
@@ -335,6 +340,7 @@ function start() {
   const task = store.task();
   const form = store.form();
   store.setForm(null);
+  renewed = Boolean(form);
   if (!key) showConnect();
   else if (task) follow(task);
   else showForm(form ?? {});
