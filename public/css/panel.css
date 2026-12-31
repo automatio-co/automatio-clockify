@@ -8,7 +8,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 500; }
 main { background: var(--card); border: 1px solid var(--line); padding: 20px; }
 [hidden] { display: none !important; }
 label { display: block; font-weight: 500; }
-textarea, select, input[type="date"] { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 8px 10px; }
+textarea, select, input[type="date"], .secret { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 2px; padding: 8px 10px; }
 textarea { width: 100%; margin: 8px 0 12px; resize: vertical; }
 fieldset { border: 1px solid var(--line); margin: 8px 0 12px; padding: 12px; }
 .tick { display: flex; align-items: center; gap: 8px; }
@@ -45,3 +45,7 @@ a { color: var(--blue); }
 .answer { overflow-wrap: anywhere; margin: 12px 0; }
 .answer h4 { margin: 14px 0 4px; }
 .answer pre { white-space: pre-wrap; }
+.secret { width: 100%; margin-top: 4px; -webkit-text-security: disc; }
+.copied { position: fixed; top: 0; left: -999px; width: 10px; }
+code { overflow-wrap: anywhere; }
+li { margin: 6px 0; }

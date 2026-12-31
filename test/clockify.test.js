@@ -76,11 +76,8 @@ test('a refused token is told apart from a refused request', async () => {
   await assert.rejects(ask(429), /too many requests/);
 });
 
-test('the manifest and the sign-in page agree with the code', () => {
+test('the manifest agrees with the code and asks only to read', () => {
   const manifest = JSON.parse(readFileSync(new URL('../public/manifest.json', import.meta.url)));
-  const client = JSON.parse(readFileSync(new URL('../public/client.json', import.meta.url)));
   assert.equal(manifest.key, ADDON_KEY);
   assert.ok(manifest.scopes.every((scope) => scope.endsWith('_READ')));
-  assert.equal(client.client_id, `${manifest.baseUrl}/client.json`);
-  assert.deepEqual(client.redirect_uris, [`${manifest.baseUrl}/callback.html`]);
 });

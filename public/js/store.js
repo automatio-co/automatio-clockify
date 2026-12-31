@@ -1,34 +1,30 @@
 /**
- * What this browser keeps for one Clockify user in one workspace: the Automatio
- * sign-in and the last task. Two people who share a browser do not share it.
+ * What this browser keeps for one Clockify user in one workspace: their
+ * Automatio key and the last task. Two people who share a browser do not share it.
  */
 export function makeStore({ workspaceId, user }, storage = window.localStorage) {
-  const at = (key) => `automatio:${workspaceId}:${user}:${key}`;
-  const read = (key) => {
+  const at = (name) => `automatio:${workspaceId}:${user}:${name}`;
+  const read = (name) => {
     try {
-      return JSON.parse(storage.getItem(at(key)));
+      return JSON.parse(storage.getItem(at(name)));
     } catch {
       return null;
     }
   };
+  /** False when the browser refuses storage to a page inside another one. */
+  const write = (name, value) => {
+    try {
+      if (value) storage.setItem(at(name), JSON.stringify(value));
+      else storage.removeItem(at(name));
+      return true;
+    } catch {
+      return false;
+    }
+  };
   return {
-    loadSecret: async (key) => storage.getItem(at(key)),
-    storeSecret: async (key, value) => storage.setItem(at(key), value),
-    clearSecret: async (key) => {
-      try {
-        storage.removeItem(at(key));
-      } catch {
-        // Nothing was kept where storage is refused.
-      }
-    },
+    key: () => read('key'),
+    setKey: (key) => write('key', key),
     task: () => read('task'),
-    setTask: (task) => {
-      try {
-        if (task) storage.setItem(at('task'), JSON.stringify(task));
-        else storage.removeItem(at('task'));
-      } catch {
-        // The task goes on without being remembered here.
-      }
-    },
+    setTask: (task) => write('task', task),
   };
 }

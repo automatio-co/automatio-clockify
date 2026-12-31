@@ -56,13 +56,16 @@ test('a description cannot close the list it stands in', () => {
   assert.equal(taskWords({ asked: 'Look this up', summary: null }), 'Look this up');
 });
 
-test('two people in one browser do not share a sign-in', async () => {
+test('two people in one browser do not share a key', () => {
   const kept = new Map();
   const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
   const ana = makeStore({ workspaceId: 'w', user: 'ana' }, storage);
   const ben = makeStore({ workspaceId: 'w', user: 'ben' }, storage);
-  await ana.storeSecret('automatio', 'x');
-  assert.equal(await ben.loadSecret('automatio'), null);
+  ana.setKey('aut_madeUp');
+  assert.equal(ben.key(), null);
+  assert.equal(ana.key(), 'aut_madeUp');
+  ana.setKey(null);
+  assert.equal(ana.key(), null);
   ana.setTask({ jobId: '1' });
   assert.equal(ben.task(), null);
   assert.equal(ana.task().jobId, '1');

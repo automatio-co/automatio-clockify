@@ -1,13 +1,12 @@
-import { NotConnected, disconnect, loadConnection, saveConnection } from './auth.js';
-import { ConnectionLost, FINISHED, Refused, readTask, startTask, wait } from './automatio.js';
+import { ConnectionLost, FINISHED, Refused, checkKey, readTask, startTask, wait } from './automatio.js';
 import { ClockifyProblem, askForToken, readToken, timeEntries } from './clockify.js';
-import { AUTOMATIO, MAX_TASK_CHARS } from './config.js';
+import { KEYS_PAGE, MAX_TASK_CHARS } from './config.js';
 import { endOf, hours, period, projectsOf, startOf, summarize, taskWords } from './report.js';
 import { makeStore } from './store.js';
-import { el, link, markdown, show } from './ui.js';
+import { el, markdown, show } from './ui.js';
 
 const root = document.getElementById('app');
-const PAUSE_MS = 3000;
+const PAUSE_MS = 4000;
 const EXAMPLES = [
   ['Report for a client', 'Write a report for the client about this work: what was done, grouped by topic, with the hours of each topic and the total. Plain words, no more than one page.', true],
   ['Summary of my work', 'Sum up this work in five short sentences for my manager, and name what took the most time.', true],
@@ -23,6 +22,8 @@ const STATUS = {
 
 let clockify;
 let store;
+/** The key in use: kept here too, for a browser that refuses storage. */
+let key;
 /** Counts screens, so the loop of an older one ends by itself. */
 let screen = 0;
 
@@ -47,42 +48,78 @@ const heading = (task, status) =>
     el('strong', {}, STATUS[status] ?? status),
     el('span', { className: 'quiet asked', title: task.asked }, task.asked)
   );
-const openTask = (task) => link(`${AUTOMATIO}/chat/${encodeURIComponent(task.jobId)}`, 'Open in Automatio');
 
+/**
+ * Copy text. Clockify's frame gives the page no clipboard permission, so the
+ * older way comes first: it needs only the press on the button.
+ */
+async function copyText(text, note, from) {
+  const box = el('textarea', { value: text, readOnly: true, className: 'copied' });
+  document.body.append(box);
+  box.select();
+  let done = false;
+  try {
+    done = document.execCommand('copy') || (await navigator.clipboard.writeText(text).then(() => true));
+  } catch {
+    // Said below.
+  }
+  box.remove();
+  if (!done && from) getSelection().selectAllChildren(from);
+  note.textContent = done ? 'Copied.' : 'Select the text and press Ctrl+C or Cmd+C to copy it.';
+}
+
+/**
+ * Clockify shows add-ons in a frame whose windows cannot open automatio.ai, so
+ * its address is shown to be copied, and the person brings a key back.
+ */
 function showConnect(reason) {
   screen++;
   const problem = el('p', { className: 'problem', role: 'alert' });
-  window.authorize = async (connection) => {
-    try {
-      await saveConnection(store, connection);
-      await start();
-    } catch (error) {
-      problem.textContent = error.message;
-    }
-  };
+  const note = el('span', { className: 'quiet', role: 'status' });
+  const address = el('code', {}, KEYS_PAGE);
+  const field = el('input', { type: 'text', id: 'key', className: 'secret', required: true, autocomplete: 'off', spellcheck: false, placeholder: 'aut_' });
+  const button = el('button', { type: 'submit', className: 'main' }, 'Connect Automatio');
   show(
     root,
-    reason && el('p', {}, reason),
+    reason && el('p', { className: 'problem' }, reason),
     el('p', {}, 'Automatio is an AI agent. In Clockify it turns your tracked time into a written report, or looks something up on the web for you.'),
-    el('p', { className: 'quiet' }, 'You need your own Automatio account. Free to start: 1,000 credits, no card. ', link(`${AUTOMATIO}/pricing`, 'Pricing')),
+    el('p', {}, 'Connect your own Automatio account once. It is free to start: 1,000 credits, no card.'),
     el(
-      'button',
+      'ol',
+      {},
+      el('li', {}, 'Open this address in a new browser tab and sign in, or make an account: ', address, ' ', el('button', { type: 'button', className: 'chip', onclick: () => copyText(KEYS_PAGE, note, address) }, 'Copy address'), ' ', note),
+      el('li', {}, 'Make a new key. Tick "Agent runs", limit the agent to "Web & SEO", and set a spend budget.'),
+      el('li', {}, 'Copy the key and paste it here.')
+    ),
+    el(
+      'form',
       {
-        type: 'button',
-        className: 'main',
-        onclick: () => {
-          problem.textContent = window.open('./connect.html', 'automatio-connect', 'width=560,height=640')
-            ? ''
-            : 'The browser blocked the window. Allow pop-ups for Clockify and press the button again.';
+        onsubmit: async (event) => {
+          event.preventDefault();
+          problem.textContent = '';
+          button.disabled = true;
+          try {
+            const typed = field.value.trim();
+            await checkKey(typed);
+            key = typed;
+            store.setKey(key);
+            start();
+          } catch (error) {
+            button.disabled = false;
+            problem.textContent = error.message;
+          }
         },
       },
-      'Connect Automatio'
-    ),
-    problem
+      el('label', { htmlFor: 'key' }, 'Automatio API key'),
+      field,
+      el('p', { className: 'quiet' }, 'The key is kept in this browser, for your Clockify user only. Clockify does not get it.'),
+      button,
+      problem
+    )
   );
 }
 
-function showForm({ asked = '', withTime = false, reason, followUp } = {}) {
+function showForm({ asked = '', withTime = false } = {}) {
   screen++;
   const words = el('textarea', { id: 'words', rows: 5, required: true, value: asked, maxLength: 8000 });
   const include = el('input', { type: 'checkbox', id: 'include', checked: withTime });
@@ -93,12 +130,13 @@ function showForm({ asked = '', withTime = false, reason, followUp } = {}) {
   const found = el('p', { className: 'quiet', role: 'status' });
   const sent = el('pre', { className: 'sent' });
   const details = el('details', { hidden: true }, el('summary', {}, 'See what is sent'), sent);
-  const problem = el('p', { className: 'problem', role: 'alert' }, reason ?? '');
+  const problem = el('p', { className: 'problem', role: 'alert' });
   const button = el('button', { type: 'submit', className: 'main' }, 'Ask Automatio');
   const box = el('fieldset', { hidden: !withTime });
   let entries = [];
   let summary = null;
   let loading = 0;
+  let attempt = null;
 
   function count() {
     summary = summarize(entries, project.value);
@@ -175,24 +213,22 @@ function showForm({ asked = '', withTime = false, reason, followUp } = {}) {
     button.disabled = true;
     button.textContent = 'Starting';
     try {
-      const { tool } = (await loadConnection(store)) ?? {};
-      const started = await startTask(store, tool ?? 'browse_web', task, followUp);
-      const now = { jobId: started.jobId, tool, asked: text, status: 'running', startedAt: Date.now() };
+      // The same words after a lost answer keep their id, so they are paid once.
+      if (attempt?.task !== task) attempt = { task, id: crypto.randomUUID() };
+      const now = { jobId: await startTask(key, task, attempt.id), asked: text };
       store.setTask(now);
       follow(now);
     } catch (error) {
-      if (error instanceof NotConnected) {
+      if (error.status === 401) {
         showConnect(error.message);
         return;
       }
       button.disabled = false;
       button.textContent = 'Ask Automatio';
-      problem.append(
+      problem.textContent =
         error instanceof ConnectionLost
-          ? 'Automatio did not answer. The task may have started: press the button again with the same words within ten minutes and it will not run twice.'
-          : error.message
-      );
-      if (error.url) problem.append(' ', link(error.url, 'Open Automatio'));
+          ? 'Automatio did not answer. The task may have started: press the button again with the same words and it will not run twice.'
+          : error.message;
     }
   }
 
@@ -201,15 +237,14 @@ function showForm({ asked = '', withTime = false, reason, followUp } = {}) {
     el(
       'form',
       { onsubmit: send },
-      el('label', { htmlFor: 'words' }, followUp ? 'What should Automatio do next?' : 'What should Automatio do?'),
-      !followUp &&
-        el(
-          'div',
-          { className: 'chips' },
-          EXAMPLES.map(([name, example, time]) =>
-            el('button', { type: 'button', className: 'chip', onclick: () => { words.value = example; setInclude(time); } }, name)
-          )
-        ),
+      el('label', { htmlFor: 'words' }, 'What should Automatio do?'),
+      el(
+        'div',
+        { className: 'chips' },
+        EXAMPLES.map(([name, example, time]) =>
+          el('button', { type: 'button', className: 'chip', onclick: () => { words.value = example; setInclude(time); } }, name)
+        )
+      ),
       words,
       el('label', { className: 'tick' }, include, 'Send my tracked time with it'),
       box,
@@ -220,45 +255,28 @@ function showForm({ asked = '', withTime = false, reason, followUp } = {}) {
     el(
       'p',
       { className: 'quiet foot' },
-      el('button', { type: 'button', className: 'plain', onclick: async () => { await disconnect(store).catch(() => {}); store.setTask(null); showConnect(); } }, 'Disconnect Automatio')
+      el('button', { type: 'button', className: 'plain', onclick: () => { key = null; store.setKey(null); store.setTask(null); showConnect(); } }, 'Remove the key from this browser')
     )
   );
   if (withTime) load();
 }
 
 function showResult(task, answer) {
-  const said = answer.result || answer.note || '';
+  const said = typeof answer.result === 'string' ? answer.result.trim() : '';
   const note = el('span', { className: 'quiet', role: 'status' });
-  const copy = el(
-    'button',
-    {
-      type: 'button',
-      onclick: async () => {
-        try {
-          await navigator.clipboard.writeText(said);
-          note.textContent = 'Copied.';
-        } catch {
-          // Clockify's frame may not hand on the clipboard: select the text, so Ctrl+C takes it.
-          getSelection().selectAllChildren(root.querySelector('.answer'));
-          note.textContent = 'The text is selected. Press Ctrl+C or Cmd+C to copy it.';
-        }
-      },
-    },
-    'Copy'
-  );
+  const text = said && markdown(said);
   show(
     root,
     heading(task, answer.status),
-    said ? markdown(said) : el('p', { className: 'quiet' }, 'There is no text to show. Open the task in Automatio to see what happened.'),
-    answer.stoppedAtLimit && el('p', { className: 'quiet' }, 'It stopped at the credit limit of one task.'),
+    text || el('p', { className: 'quiet' }, 'There is no text to show. The task is in your Automatio account.'),
+    said && answer.status === 'awaiting_input' && el('p', { className: 'quiet' }, 'Answer it in your Automatio account, or start a new task with the missing detail.'),
+    text?.querySelector('a') &&
+      el('p', { className: 'quiet' }, 'Some websites do not open from inside Clockify. Then right-click the link and open it in a new tab.'),
     el(
       'div',
       { className: 'actions' },
-      answer.result && copy,
-      answer.status !== 'awaiting_input' &&
-        el('button', { type: 'button', onclick: () => showForm({ followUp: task.jobId }) }, 'Ask for more'),
+      said && el('button', { type: 'button', onclick: () => copyText(said, note, text) }, 'Copy'),
       el('button', { type: 'button', onclick: () => { store.setTask(null); showForm(); } }, 'New task'),
-      openTask(task),
       typeof answer.creditsSpent === 'number' && el('span', { className: 'quiet' }, `${Math.round(answer.creditsSpent).toLocaleString('en-US')} credits`),
       note
     )
@@ -273,11 +291,11 @@ async function follow(task) {
     heading(task, 'running'),
     el('p', { className: 'quiet' }, 'You can leave this page. The task goes on without it, and the answer is here when you come back.'),
     note,
-    el('div', { className: 'actions' }, el('button', { type: 'button', onclick: () => { store.setTask(null); showForm(); } }, 'New task'), openTask(task))
+    el('div', { className: 'actions' }, el('button', { type: 'button', onclick: () => { store.setTask(null); showForm(); } }, 'New task'))
   );
   while (mine === screen) {
     try {
-      const answer = await readTask(store, task);
+      const answer = await readTask(key, task.jobId);
       if (mine !== screen) return;
       if (FINISHED.includes(answer.status)) {
         showResult(task, answer);
@@ -286,7 +304,7 @@ async function follow(task) {
       note.textContent = '';
     } catch (error) {
       if (mine !== screen) return;
-      if (error instanceof NotConnected) {
+      if (error.status === 401) {
         showConnect(`${error.message} The task is not lost.`);
         return;
       }
@@ -301,10 +319,11 @@ async function follow(task) {
   }
 }
 
-async function start() {
-  if (!(await loadConnection(store))) return showConnect();
+function start() {
   const task = store.task();
-  return task ? follow(task) : showForm();
+  if (!key) showConnect();
+  else if (task) follow(task);
+  else showForm();
 }
 
 try {
@@ -315,7 +334,8 @@ try {
   clockify = { token, claims: await readToken(token) };
   document.documentElement.dataset.theme = clockify.claims.theme === 'DARK' ? 'dark' : 'light';
   store = makeStore(clockify.claims);
-  await start();
+  key = store.key();
+  start();
 } catch (error) {
   show(root, el('p', { className: 'problem' }, error.message));
 }
