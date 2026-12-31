@@ -1,0 +1,10 @@
+{
+  "name": "automatio-clockify",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automatio for Clockify: turn tracked time into a written report, or ask an AI agent to look something up",
+  "license": "MIT",
+  "author": "Automatio <support@automatio.ai>",
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

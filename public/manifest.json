@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1.5.1",
+  "key": "automatio",
+  "name": "Automatio",
+  "description": "Turn tracked time into a written report, or ask an AI agent to look something up on the web.",
+  "baseUrl": "https://automatio-co.github.io/automatio-clockify",
+  "iconPath": "/img/icon-64.png",
+  "minimalSubscriptionPlan": "FREE",
+  "scopes": ["TIME_ENTRY_READ", "PROJECT_READ", "TASK_READ", "CLIENT_READ"],
+  "components": [
+    {
+      "type": "sidebar",
+      "label": "Automatio",
+      "accessLevel": "EVERYONE",
+      "path": "/panel.html",
+      "iconPath": "/img/icon-side.svg"
+    }
+  ]
+}
